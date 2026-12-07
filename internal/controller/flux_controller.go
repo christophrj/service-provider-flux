@@ -39,7 +39,6 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 
 	apiv1alpha1 "github.com/openmcp-project/service-provider-flux/api/v1alpha1"
 	"github.com/openmcp-project/service-provider-flux/pkg/flux"
@@ -185,7 +184,19 @@ func (r *FluxReconciler) upgradeGate(ctx context.Context, obj *apiv1alpha1.Flux,
 		meta.RemoveStatusCondition(obj.GetConditions(), "UpgradeAllowed")
 		return nil, nil
 	}
-	res, err := upgrade.Allowed(ctx, r.PlatformCluster.Client(), controlPlaneClient, types.NamespacedName{Name: fluxVersion.ChartPullSecret, Namespace: r.PodNamespace}, *fluxVersion.ChartURL, fluxVersion.ChartVersion)
+	params := upgrade.Parameters{
+		ControlPlaneClient: controlPlaneClient,
+		ChartURL:           *fluxVersion.ChartURL,
+		ChartVersion:       fluxVersion.ChartVersion,
+	}
+	if fluxVersion.ChartPullSecret != "" {
+		pullSecret := &corev1.Secret{Name: fluxVersion.ChartPullSecret, Namespace: r.PodNamespace}
+		if err := r.PlatformCluster.Client().Get(ctx, client.ObjectKeyFromObject(pullSecret), pullSecret); err != nil {
+			return nil, err
+		}
+		params.PullSecret = pullSecret
+	}
+	res, err := upgrade.Allowed(ctx, params)
 	status := metav1.ConditionFalse
 	if res.Allowed {
 		status = metav1.ConditionTrue
