@@ -197,24 +197,21 @@ func (r *FluxReconciler) upgradeGate(ctx context.Context, obj *apiv1alpha1.Flux,
 		params.PullSecret = pullSecret
 	}
 	res, err := upgrade.Allowed(ctx, params)
+	if err != nil {
+		return nil, err
+	}
 	status := metav1.ConditionFalse
 	if res.Allowed {
 		status = metav1.ConditionTrue
-	}
-	reason := res.Reason
-	message := res.Message
-	if reason == "" {
-		reason = "ReconcileError"
-		message = "Internal upgrade error"
 	}
 	meta.SetStatusCondition(obj.GetConditions(), metav1.Condition{
 		Type:               "UpgradeAllowed",
 		Status:             status,
 		ObservedGeneration: obj.GetGeneration(),
-		Reason:             reason,
-		Message:            message,
+		Reason:             res.Reason,
+		Message:            res.Message,
 	})
-	return &res, err
+	return &res, nil
 }
 
 // statusPhaseFailed indicates errors that require user interaction

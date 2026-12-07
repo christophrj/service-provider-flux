@@ -511,16 +511,19 @@ func TestUpgrade(t *testing.T) {
 			}
 			return ctx
 		}).
-		Setup(providers.CreateMCP("test")).
+		Setup(providers.CreateMCP(mcpName)).
 		Setup(func(ctx context.Context, t *testing.T, c *envconf.Config) context.Context {
 			onboardingConfig, err := clusterutils.OnboardingConfig()
-			v1alpha1.AddToScheme(onboardingConfig.GetClient().Resources().GetScheme())
 			if err != nil {
 				t.Fatal(err)
 				return ctx
 			}
+			if err := v1alpha1.AddToScheme(onboardingConfig.GetClient().Resources().GetScheme()); err != nil {
+				t.Fatal(err)
+				return ctx
+			}
 			flux := &v1alpha1.Flux{
-				Name:      "test",
+				Name:      mcpName,
 				Namespace: corev1.NamespaceDefault,
 				Spec:      v1alpha1.FluxSpec{Version: "2.5.1"},
 			}
@@ -542,7 +545,7 @@ func TestUpgrade(t *testing.T) {
 				t.Fatal(err)
 			}
 			flux := &v1alpha1.Flux{}
-			if err := onboardingConfig.Client().Resources().Get(ctx, "test", corev1.NamespaceDefault, flux); err != nil {
+			if err := onboardingConfig.Client().Resources().Get(ctx, mcpName, corev1.NamespaceDefault, flux); err != nil {
 				t.Fatalf("fetch flux resource failed: %v", err)
 			}
 			flux.Spec.Version = "2.8.3"
@@ -559,14 +562,14 @@ func TestUpgrade(t *testing.T) {
 			if err := wait.For(openmcpconditions.Match(flux, onboardingConfig, "Ready", corev1.ConditionTrue), wait.WithTimeout(2*time.Minute)); err != nil {
 				t.Fatalf("Flux reset to live version: %v", err)
 			}
-			if err := onboardingConfig.Client().Resources().Get(ctx, "test", corev1.NamespaceDefault, flux); err != nil {
+			if err := onboardingConfig.Client().Resources().Get(ctx, mcpName, corev1.NamespaceDefault, flux); err != nil {
 				t.Fatalf("fetch flux resource failed: %v", err)
 			}
 			if meta.FindStatusCondition(flux.Status.Conditions, "UpgradeAllowed") != nil {
-				t.Fatalf("ugrade allowed condition not removed")
+				t.Fatalf("upgrade allowed condition not removed")
 			}
 			// patch OCIRepository storedVersions to ["v1"] to unblock upgrade
-			mcpClient, err := clusterutils.MCPConfig(ctx, c, "test")
+			mcpClient, err := clusterutils.MCPConfig(ctx, c, mcpName)
 			if err != nil {
 				t.Fatalf("control plane client setup: %v", err)
 			}
@@ -594,12 +597,15 @@ func TestUpgrade(t *testing.T) {
 		}).
 		Teardown(func(ctx context.Context, t *testing.T, c *envconf.Config) context.Context {
 			onboardingConfig, err := clusterutils.OnboardingConfig()
-			v1alpha1.AddToScheme(onboardingConfig.GetClient().Resources().GetScheme())
 			if err != nil {
 				t.Error(err)
 				return ctx
 			}
-			flux := &v1alpha1.Flux{Name: "test", Namespace: "default"}
+			if err := v1alpha1.AddToScheme(onboardingConfig.GetClient().Resources().GetScheme()); err != nil {
+				t.Error(err)
+				return ctx
+			}
+			flux := &v1alpha1.Flux{Name: mcpName, Namespace: "default"}
 			if err := onboardingConfig.Client().Resources().Delete(ctx, flux); err != nil {
 				t.Errorf("delete flux: %v", err)
 			}
